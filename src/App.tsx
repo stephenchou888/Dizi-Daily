@@ -8,6 +8,7 @@ import { Metronome } from './components/Metronome';
 import { ScalePicker } from './components/ScalePicker';
 import { StreakCard } from './components/StreakCard';
 import { PracticeTipsCard } from './components/PracticeTipsCard';
+import { DiziTranspositionChart } from './components/DiziTranspositionChart';
 import { useSoundEngine, useAudioMuted, getDiziSoundingPitch } from './hooks/useSoundEngine';
 import { useTheme } from './hooks/useTheme';
 import { matchFingering } from './lib/fingeringLookup';
@@ -198,6 +199,7 @@ export default function App() {
     : currentFingering.desc;
   const currentDiziMeta = DIZI_KEYS[diziKey];
   const [isAuditionPlaying, setIsAuditionPlaying] = useState(false);
+  const [metronomeStopSignal, setMetronomeStopSignal] = useState(0);
   const [demoLoop, setDemoLoop] = useState(true);
   const [bpm, setBpm] = useState(80);
   const auditionStepRef = useRef({ activeNoteIndex, notes: scale.notes, diziKey, demoLoop });
@@ -240,8 +242,8 @@ export default function App() {
       setActiveNoteIndex(0);
     }
     setExploreMode(false);
-    // 避免与节拍器“自动推进音阶”同时推进造成跳音
-    setIsPlayingScale(false);
+    // 停止节拍器以避免与慢速演示同时推进，同时保留用户的“自动推进音阶”开关状态
+    setMetronomeStopSignal((s) => s + 1);
     const fingering = FINGERINGS[scale.notes[startIndex]];
     if (fingering) playDiziNote(getDiziSoundingPitch(fingering.freq, diziKey), 0.65);
     setIsAuditionPlaying(true);
@@ -394,7 +396,9 @@ export default function App() {
                     title={`${note} · ${fingering?.jianpu ?? ''} · ${fingering?.desc ?? ''}`}
                   >
                     <span>{prettyNote(note)}</span>
-                    {hasHalfHole && <span className="text-brand">◐</span>}
+                    {hasHalfHole && (
+                      <span className={active ? 'text-brand-foreground/85' : 'text-brand'}>◐</span>
+                    )}
                   </Button>
                 );
               })}
@@ -533,19 +537,31 @@ export default function App() {
             </CardContent>
           </Card>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:col-span-5 lg:col-start-1 lg:row-start-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:col-span-5 lg:col-start-1 lg:row-start-2 lg:grid-cols-1">
             <Metronome
               bpm={bpm}
               onBpmChange={setBpm}
               scaleNotes={scale.notes}
               diziKey={diziKey}
-              onStepNote={(index) => setActiveNoteIndex(index)}
+              onStepNote={(index) => {
+                setExploreMode(false);
+                setActiveNoteIndex(index);
+              }}
               isPlayingScale={isPlayingScale}
               setIsPlayingScale={setIsPlayingScale}
+              onStartRunning={() => setIsAuditionPlaying(false)}
+              stopSignal={metronomeStopSignal}
             />
             <StreakCard />
           </div>
         </div>
+
+        <DiziTranspositionChart
+          diziKey={diziKey}
+          onSelectDiziKey={setDiziKey}
+          currentNote={displayedNote}
+          scaleTongyinSystem={scale.tongyinSystem}
+        />
 
         <PracticeTipsCard
           activeNote={displayedNote}

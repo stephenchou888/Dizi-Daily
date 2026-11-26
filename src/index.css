@@ -138,13 +138,25 @@
 /* ABCjs Music Score Enhancements */
 .abcjs-lyric {
   font-size: 11px !important;
-  font-weight: 800 !important;
-  fill: #334155 !important;
+  font-weight: 700 !important;
+  fill: var(--muted-foreground) !important;
 }
 
 .abcjs-accidental {
   fill: #d97706 !important;
   font-weight: bold !important;
+}
+
+.abcjs-accidental-sharp .abcjs-accidental {
+  fill: #d97706 !important;
+}
+
+.abcjs-accidental-flat .abcjs-accidental {
+  fill: #0284c7 !important;
+}
+
+.dark .abcjs-accidental-flat .abcjs-accidental {
+  fill: #38bdf8 !important;
 }
 
 .active-score-note .abcjs-accidental {

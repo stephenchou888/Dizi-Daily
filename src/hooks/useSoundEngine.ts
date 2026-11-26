@@ -119,14 +119,18 @@ export function useSoundEngine() {
           ctx.resume().then(retry, retry);
           return;
         }
-        const now = startTime ?? ctx.currentTime;
+        const now = Math.max(ctx.currentTime, startTime ?? ctx.currentTime);
+        const safeDuration = Math.max(0.08, duration);
+        const attackTime = Math.min(0.032, safeDuration * 0.2);
+        const decayTime = Math.min(0.14, safeDuration * 0.45);
+        const releaseStart = Math.max(decayTime + 0.005, safeDuration - Math.min(0.09, safeDuration * 0.25));
 
         const masterGain = ctx.createGain();
         masterGain.gain.setValueAtTime(0.0001, now);
-        masterGain.gain.linearRampToValueAtTime(0.55, now + 0.032);
-        masterGain.gain.exponentialRampToValueAtTime(0.42, now + 0.14);
-        masterGain.gain.setValueAtTime(0.42, now + Math.max(0.15, duration - 0.09));
-        masterGain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        masterGain.gain.linearRampToValueAtTime(0.55, now + attackTime);
+        masterGain.gain.exponentialRampToValueAtTime(0.42, now + decayTime);
+        masterGain.gain.setValueAtTime(0.42, now + releaseStart);
+        masterGain.gain.exponentialRampToValueAtTime(0.0001, now + safeDuration);
         masterGain.connect(getOutput(ctx));
 
         // 1. Primary bamboo air-column oscillator (Triangle + Sine blend)

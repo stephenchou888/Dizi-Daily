@@ -479,7 +479,7 @@ export const DiziDiagram: React.FC<DiziDiagramProps> = ({
                       : 'bg-background/70 text-foreground border-border hover:border-primary/50'
                   }`}
                 >
-                  {item.note} · {item.jianpu} ({BREATH_META[item.breath].short})
+                  {item.note.replace('#', '♯').replace('b', '♭')} · {item.jianpu} ({BREATH_META[item.breath].short})
                 </button>
               ))}
             </div>

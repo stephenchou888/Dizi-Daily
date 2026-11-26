@@ -20,6 +20,8 @@ interface MetronomeProps {
   onStepNote: (index: number) => void;
   isPlayingScale: boolean;
   setIsPlayingScale: (playing: boolean) => void;
+  onStartRunning?: () => void;
+  stopSignal?: number;
 }
 
 export const Metronome: React.FC<MetronomeProps> = ({
@@ -30,6 +32,8 @@ export const Metronome: React.FC<MetronomeProps> = ({
   onStepNote,
   isPlayingScale,
   setIsPlayingScale,
+  onStartRunning,
+  stopSignal = 0,
 }) => {
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [beatsPerMeasure, setBeatsPerMeasure] = useState<number>(4);
@@ -39,15 +43,18 @@ export const Metronome: React.FC<MetronomeProps> = ({
   const { getContext, playClick, playDiziNote } = useSoundEngine();
 
   const noteStepRef = useRef<number>(0);
+  const pendingStepQueueRef = useRef<(number | null)[]>([]);
   const scaleNotesRef = useRef(scaleNotes);
   const diziKeyRef = useRef(diziKey);
   const isPlayingScaleRef = useRef(isPlayingScale);
   const playNoteAudioRef = useRef(playNoteAudio);
   const onStepNoteRef = useRef(onStepNote);
+  const bpmRef = useRef(bpm);
 
   useEffect(() => {
     scaleNotesRef.current = scaleNotes;
     noteStepRef.current = 0;
+    pendingStepQueueRef.current = [];
   }, [scaleNotes]);
 
   useEffect(() => {
@@ -66,33 +73,50 @@ export const Metronome: React.FC<MetronomeProps> = ({
     onStepNoteRef.current = onStepNote;
   }, [onStepNote]);
 
+  useEffect(() => {
+    bpmRef.current = bpm;
+  }, [bpm]);
+
+  useEffect(() => {
+    if (stopSignal > 0) {
+      setIsRunning(false);
+      setActiveBeat(-1);
+      pendingStepQueueRef.current = [];
+    }
+  }, [stopSignal]);
+
   const handleAudioBeat = useCallback(
     (_beatIndex: number, isDownbeat: boolean, time: number) => {
       playClick(isDownbeat, time);
 
       if (isPlayingScaleRef.current && scaleNotesRef.current.length > 0) {
-        const noteIdx = noteStepRef.current % scaleNotesRef.current.length;
+        const len = scaleNotesRef.current.length;
+        const noteIdx = noteStepRef.current % len;
+        noteStepRef.current = (noteIdx + 1) % len;
+        pendingStepQueueRef.current.push(noteIdx);
+
         const noteName = scaleNotesRef.current[noteIdx];
         const fingering = FINGERINGS[noteName];
         if (fingering && playNoteAudioRef.current) {
-          const duration = Math.min(0.85, (60 / bpm) * 0.88);
+          const duration = Math.min(0.85, (60 / bpmRef.current) * 0.88);
           const soundingFreq = getDiziSoundingPitch(
             fingering.freq,
             diziKeyRef.current
           );
           playDiziNote(soundingFreq, duration, time);
         }
+      } else {
+        pendingStepQueueRef.current.push(null);
       }
     },
-    [playClick, playDiziNote, bpm]
+    [playClick, playDiziNote]
   );
 
   const handleVisualBeat = useCallback((beatIndex: number) => {
     setActiveBeat(beatIndex);
-    if (isPlayingScaleRef.current && scaleNotesRef.current.length > 0) {
-      const idx = noteStepRef.current % scaleNotesRef.current.length;
-      onStepNoteRef.current(idx);
-      noteStepRef.current = (noteStepRef.current + 1) % scaleNotesRef.current.length;
+    const queuedIdx = pendingStepQueueRef.current.shift();
+    if (typeof queuedIdx === 'number') {
+      onStepNoteRef.current(queuedIdx);
     }
   }, []);
 
@@ -109,8 +133,11 @@ export const Metronome: React.FC<MetronomeProps> = ({
     if (isRunning) {
       setIsRunning(false);
       setActiveBeat(-1);
+      pendingStepQueueRef.current = [];
     } else {
       noteStepRef.current = 0;
+      pendingStepQueueRef.current = [];
+      onStartRunning?.();
       setIsRunning(true);
     }
   };
@@ -122,13 +149,13 @@ export const Metronome: React.FC<MetronomeProps> = ({
   const keyMeta = DIZI_KEYS[diziKey];
 
   return (
-    <Card className="p-5 flex flex-col justify-between gap-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
+    <Card className="min-w-0 p-5 flex flex-col justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           <Disc
-            className={`w-4 h-4 text-primary ${isRunning ? 'animate-spin' : ''}`}
+            className={`w-4 h-4 shrink-0 text-primary ${isRunning ? 'animate-spin' : ''}`}
           />
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          <h3 className="truncate text-xs font-semibold tracking-wider text-muted-foreground">
             竹笛节拍器 & 自动跟吹
           </h3>
         </div>
@@ -139,32 +166,32 @@ export const Metronome: React.FC<MetronomeProps> = ({
           onValueChange={(v) => v && setBeatsPerMeasure(Number(v))}
           variant="pill"
           size="sm"
-          className="bg-muted p-0.5 rounded-lg border border-border"
+          className="shrink-0 bg-muted p-0.5 rounded-lg border border-border"
         >
-          <ToggleGroupItem value="4" className="h-6 px-2.5 text-xs font-mono">
-            4/4 拍
+          <ToggleGroupItem value="4" className="h-6 px-2 text-xs font-mono whitespace-nowrap">
+            4/4
           </ToggleGroupItem>
-          <ToggleGroupItem value="3" className="h-6 px-2.5 text-xs font-mono">
-            3/4 拍
+          <ToggleGroupItem value="3" className="h-6 px-2 text-xs font-mono whitespace-nowrap">
+            3/4
           </ToggleGroupItem>
-          <ToggleGroupItem value="2" className="h-6 px-2.5 text-xs font-mono">
-            2/4 拍
+          <ToggleGroupItem value="2" className="h-6 px-2 text-xs font-mono whitespace-nowrap">
+            2/4
           </ToggleGroupItem>
         </ToggleGroup>
       </div>
 
       {/* BPM Display & Controls */}
-      <div className="flex items-center justify-between gap-4 my-1">
-        <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
           <div className="flex items-baseline gap-1.5">
-            <span className="text-4xl font-bold font-mono tracking-tight text-foreground">
+            <span className="text-4xl font-bold font-mono tabular-nums tracking-tight text-foreground">
               {bpm}
             </span>
-            <span className="text-xs font-mono text-muted-foreground uppercase">
+            <span className="text-xs font-mono text-muted-foreground">
               BPM
             </span>
           </div>
-          <span className="text-[11px] text-muted-foreground">
+          <span className="block text-[11px] text-muted-foreground">
             {bpm < 65
               ? '慢练长音 · 听辨笛膜共鸣与音准'
               : bpm < 108
@@ -174,7 +201,7 @@ export const Metronome: React.FC<MetronomeProps> = ({
         </div>
 
         {/* Beat Visual Indicators */}
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           {Array.from({ length: beatsPerMeasure }).map((_, idx) => {
             const isActive = isRunning && activeBeat === idx;
             const isFirst = idx === 0;
@@ -200,7 +227,7 @@ export const Metronome: React.FC<MetronomeProps> = ({
           variant="outline"
           size="sm"
           onClick={() => adjustBpm(-5)}
-          className="h-7 px-2 font-mono text-xs"
+          className="h-7 shrink-0 px-2 font-mono text-xs"
         >
           -5
         </Button>
@@ -216,7 +243,7 @@ export const Metronome: React.FC<MetronomeProps> = ({
           variant="outline"
           size="sm"
           onClick={() => adjustBpm(5)}
-          className="h-7 px-2 font-mono text-xs"
+          className="h-7 shrink-0 px-2 font-mono text-xs"
         >
           +5
         </Button>
@@ -224,13 +251,13 @@ export const Metronome: React.FC<MetronomeProps> = ({
 
       {/* Auto-Step Scale & Dizi Sound Switches */}
       <div className="flex flex-col gap-2.5 pt-2 border-t border-border">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <Label
             htmlFor="auto-step-scale"
-            className="text-xs text-muted-foreground flex items-center gap-1.5 cursor-pointer"
+            className="min-w-0 text-xs text-muted-foreground flex items-center gap-1.5 cursor-pointer"
           >
-            <Music className="w-3.5 h-3.5 text-primary" />
-            随节拍自动推进音阶指法
+            <Music className="w-3.5 h-3.5 shrink-0 text-primary" />
+            <span className="truncate">随节拍自动推进音阶指法</span>
           </Label>
           <Switch
             id="auto-step-scale"
@@ -240,13 +267,13 @@ export const Metronome: React.FC<MetronomeProps> = ({
         </div>
 
         {isPlayingScale && (
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <Label
               htmlFor="play-dizi-audio"
-              className="text-xs text-muted-foreground flex items-center gap-1.5 cursor-pointer"
+              className="min-w-0 text-xs text-muted-foreground flex items-center gap-1.5 cursor-pointer"
             >
-              <Volume2 className="w-3.5 h-3.5 text-primary" />
-              同步播放竹笛示范音 ({keyMeta.shortLabel})
+              <Volume2 className="w-3.5 h-3.5 shrink-0 text-primary" />
+              <span className="truncate">同步播放竹笛示范音 ({keyMeta.shortLabel})</span>
             </Label>
             <Switch
               id="play-dizi-audio"
@@ -262,23 +289,23 @@ export const Metronome: React.FC<MetronomeProps> = ({
         <Button
           onClick={togglePlay}
           variant={isRunning ? 'destructive' : 'default'}
-          className="w-full font-semibold gap-2 cursor-pointer"
+          className="min-w-0 flex-1 font-semibold gap-2 cursor-pointer whitespace-nowrap"
         >
           {isRunning ? (
             <>
-              <Square className="w-4 h-4 fill-current" />
+              <Square className="w-4 h-4 shrink-0 fill-current" />
               停止节拍跟练
             </>
           ) : (
             <>
-              <Play className="w-4 h-4 fill-current" />
+              <Play className="w-4 h-4 shrink-0 fill-current" />
               开始节拍器跟练
             </>
           )}
         </Button>
         <Badge
           variant="outline"
-          className="h-9 px-2.5 text-[11px] font-mono shrink-0 hidden sm:flex items-center"
+          className="h-9 px-2.5 text-[11px] font-mono shrink-0 whitespace-nowrap"
           title={keyMeta.fullLabel}
         >
           {keyMeta.shortLabel}

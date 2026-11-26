@@ -38,7 +38,11 @@ function formatNoteLabel(note: string, showJianpu: boolean): string {
   return `${shortJianpu}(${prettyNote})`;
 }
 
-function noteToAbcToken(noteName: string, withAcc: boolean): string {
+function noteToAbcToken(
+  noteName: string,
+  withAcc: boolean,
+  forceNatural = false
+): string {
   const match = noteName.match(/^([A-G])([#b]?)([4-7])$/);
   if (!match) return 'C';
   const [, letter, acc, octaveStr] = match;
@@ -47,6 +51,7 @@ function noteToAbcToken(noteName: string, withAcc: boolean): string {
   if (withAcc) {
     if (acc === '#') prefix = '^';
     else if (acc === 'b') prefix = '_';
+    else if (forceNatural) prefix = '=';
   }
   // Standard scientific pitch to ABC notation:
   // Octave 4 (G4..B4) -> G, A, B, or G A B (we use G A B for octave 4, c d e for octave 5, c' d' for octave 6, c'' for octave 7)
@@ -142,15 +147,27 @@ export const SheetMusicView: React.FC<SheetMusicViewProps> = ({
     const words: string[] = [];
     let curM: string[] = [];
     let curW: string[] = [];
+    let alteredInMeasure = new Set<string>();
 
     notes.forEach((n, idx) => {
-      curM.push(noteToAbcToken(n, showAccidentals));
+      const m = n.match(/^([A-G])([#b]?)[4-7]$/);
+      const letter = m?.[1] ?? '';
+      const acc = m?.[2] ?? '';
+      const forceNatural = !acc && letter !== '' && alteredInMeasure.has(letter);
+      if (acc && letter) {
+        alteredInMeasure.add(letter);
+      } else if (forceNatural && letter) {
+        alteredInMeasure.delete(letter);
+      }
+
+      curM.push(noteToAbcToken(n, showAccidentals, forceNatural));
       curW.push(formatNoteLabel(n, true));
       if (curM.length === 4 || idx === notes.length - 1) {
         measures.push(curM.join(' '));
         words.push(curW.join(' '));
         curM = [];
         curW = [];
+        alteredInMeasure = new Set<string>();
       }
     });
 
@@ -185,12 +202,11 @@ export const SheetMusicView: React.FC<SheetMusicViewProps> = ({
         el.innerHTML = '';
         const baseStaffWidth = singleLine ? Math.max(860, notes.length * 46) : 680;
         const renderZoom = focusMode ? zoom * FOCUS_ZOOM : zoom;
-        const staffWidth = Math.round(baseStaffWidth * renderZoom);
 
         abcjs.renderAbc(el, activeAbc, {
           responsive: singleLine ? undefined : 'resize',
           scale: renderZoom,
-          staffwidth: staffWidth,
+          staffwidth: baseStaffWidth,
           format: singleLine ? { stretchlast: true } : undefined,
           add_classes: true,
           paddingtop: 12,
